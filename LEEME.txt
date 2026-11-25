@@ -1,0 +1,16 @@
+PLANIFICADOR DE DIETAS · cómo publicarlo como aplicación (GitHub Pages)
+
+1. Crea una cuenta gratis en github.com (o entra si ya tienes).
+2. Arriba a la derecha: "+" > "New repository". Nombre: planificador (sin espacios). Déjalo en "Public". Pulsa "Create repository".
+3. En la página del repositorio pulsa "uploading an existing file" y arrastra TODOS los archivos de esta carpeta
+   (index.html, manifest.webmanifest, sw.js y las imágenes icon-*.png / apple-touch-icon.png). Pulsa "Commit changes".
+4. Ve a Settings > Pages. En "Branch" elige "main" y la carpeta "/ (root)". Pulsa Save.
+5. Espera 1-2 minutos. Tu aplicación estará en:  https://TU-USUARIO.github.io/planificador/
+6. Ábrela con Chrome o Edge. En la barra de direcciones aparece un icono de "Instalar" (o menú > "Instalar Planificador de Dietas").
+   Queda con su icono y su ventana propia, en Windows y en Mac. Haz esto en cada ordenador.
+7. En la app: Ajustes > "Guardado en una carpeta" y elige un archivo dentro de la carpeta de tu nube.
+
+PARA ACTUALIZAR cuando haya una versión nueva: en el repositorio, "Add file" > "Upload files" y sube el index.html nuevo (sustituye al anterior).
+
+IMPORTANTE: con un repositorio público el código es visible para cualquiera, y con él tu biblioteca de platos y recetas.
+Los pacientes y planes NO se suben: se quedan en tu navegador y en el archivo de tu nube.
