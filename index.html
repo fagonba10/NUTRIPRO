@@ -563,6 +563,100 @@ function dueBanner(){
     l.slice(0,6).map(function(x){return '<li>'+esc(x.p.name)+' <span class="muted small">(hace '+x.n+' días)</span> <button class="btn sm" data-act="pat-ag" data-pid="'+x.p.id+'">Agendar cita</button></li>'}).join('')+'</ul>'+(l.length>6?'<div class="small" style="margin-top:4px">Y '+(l.length-6)+' más.</div>':'')+'</div>';
 }
 
+/* ---------- generador automático de dieta ---------- */
+function genOpts(p){
+  if(!T.gen){var nf=p&&p.fav?p.fav.length:0;T.gen={kcal:(p&&+p.kcal>0)?+p.kcal:2000,src:nf>=5?'fav':(S.plans.length>1?'used':'all'),vd:2,vm:2}}
+  return T.gen;
+}
+function usageCounts(){
+  var c={};S.plans.forEach(function(pl){pl.days.forEach(function(day){day.forEach(function(cell){cell.forEach(function(it){if(it.t==='d')c[it.id]=(c[it.id]||0)+1})})})});return c;
+}
+function genWeight(kind){return kind==='Desayuno'?0.25:kind==='Comida'?0.35:kind==='Cena'?0.25:0.1}
+function genBuild(pl,p,o){
+  var use=usageCounts(),kcal=+o.kcal||2000,meals=pl.meals,wsum=0,tg=[],chosenByKind={Desayuno:{},Merienda:{},Comida:{},Cena:{}};
+  meals.forEach(function(ml){wsum+=genWeight(kindOf(ml.n))});
+  meals.forEach(function(ml,m){tg[m]=kcal*genWeight(kindOf(ml.n))/wsum});
+  var days=[];for(var d=0;d<7;d++){days.push(meals.map(function(){return []}))}
+  function bonus(dd){
+    var b=0;if(isFav(p,dd.id))b+=10;
+    if(o.src==='used')b+=Math.min(8,(use[dd.id]||0)*1.2);
+    return b;
+  }
+  function cands(m){
+    var kd=kindOf(meals[m].n),t=tg[m],all=S.dishes.filter(function(dd){
+      if(dd.meals.length&&dd.meals.indexOf(kd)<0)return false;
+      if(dishConflict(dd,p))return false;
+      return dishN(dd).k>0;
+    });
+    var pool=all;
+    if(o.src==='fav'){var f=all.filter(function(dd){return isFav(p,dd.id)});if(f.length>=3)pool=f}
+    else if(o.src==='used'){var u=all.filter(function(dd){return use[dd.id]>0});if(u.length>=3)pool=u}
+    return pool.map(function(dd){
+      var n=dishN(dd),q=Math.max(0.5,Math.min(2,Math.round(t/n.k*4)/4)),err=Math.abs(n.k*q-t)/t*100+Math.abs(Math.log(q))*8;
+      return {d:dd,q:q,k:n.k*q,sc:err-bonus(dd)+Math.random()*6};
+    }).sort(function(a,b){return a.sc-b.sc});
+  }
+  var info={missing:[]};
+  meals.forEach(function(ml,m){
+    var kd=kindOf(ml.n),list=cands(m).filter(function(x){return !chosenByKind[kd][x.d.id]||kd==='Comida'||kd==='Cena'});
+    if(!list.length){info.missing.push(ml.n);return}
+    if(kd==='Desayuno'||kd==='Merienda'){
+      var nvar=Math.max(1,Math.min(3,+(kd==='Desayuno'?o.vd:o.vm)||2)),pick=list.slice(0,nvar);
+      pick.forEach(function(x){chosenByKind[kd][x.d.id]=1});
+      for(var d=0;d<7;d++){var x=pick[d%pick.length];days[d][m]=[{t:'d',id:x.d.id,q:x.q}]}
+    }else{
+      var cnt={},last=null;
+      for(var d2=0;d2<7;d2++){
+        var best=null,bs=1e9;
+        list.forEach(function(x){
+          var sc=x.sc+(cnt[x.d.id]||0)*18+(last===x.d.id?100:0);
+          days[d2].forEach(function(cell,mm){cell.forEach(function(it){if(it.id===x.d.id)sc+=100})});
+          if(sc<bs){bs=sc;best=x}
+        });
+        cnt[best.d.id]=(cnt[best.d.id]||0)+1;last=best.d.id;days[d2][m]=[{t:'d',id:best.d.id,q:best.q}];
+      }
+    }
+  });
+  /* ajuste final al tope de kcal del día */
+  for(var dd=0;dd<7;dd++){
+    for(var it2=0;it2<8;it2++){
+      var tot=0;days[dd].forEach(function(cell){cell.forEach(function(it){tot+=itemN(it).k})});
+      var diff=tot-kcal;if(Math.abs(diff)<=kcal*0.03)break;
+      var bestc=null,bd=Math.abs(diff);
+      days[dd].forEach(function(cell,m){cell.forEach(function(it){
+        var n=dishN(dish(it.id)),step=diff>0?-0.25:0.25,nq=it.q+step;if(nq<0.5||nq>2.25)return;
+        var nd=Math.abs(diff+n.k*step);if(nd<bd){bd=nd;bestc=[it,nq]}
+      })});
+      if(!bestc)break;bestc[0].q=bestc[1];
+    }
+  }
+  return {days:days,info:info,tg:tg};
+}
+function genCard(pl,p){
+  var o=genOpts(p),nf=p&&p.fav?p.fav.length:0,run=T.confirm==='gen';
+  var hasItems=pl.days.some(function(d){return d.some(function(c){return c.length})});
+  return '<details class="card"'+(T.genOpen?' open':'')+'><summary><b>Generar dieta automáticamente</b></summary>'+
+    '<p class="small muted">Monta la semana entera con tus platos: reparte el tope de calorías entre las ingestas, calcula las raciones y reparte los platos con variedad. Respeta los alérgenos y rechazos de la entrevista. Después puedes retocar lo que quieras (con «⇄» cambias un plato por uno equivalente).</p>'+
+    '<div class="row2"><div class="field"><label for="gen-kcal">Tope de calorías al día</label><input type="number" id="gen-kcal" step="50" min="800" data-gen="kcal" value="'+esc(o.kcal)+'"></div>'+
+    '<div class="field"><label for="gen-src">Platos a usar</label><select id="gen-src" data-gen="src"><option value="fav"'+(o.src==='fav'?' selected':'')+'>Favoritos del paciente ('+nf+')</option><option value="used"'+(o.src==='used'?' selected':'')+'>Los que más uso en mis planes</option><option value="all"'+(o.src==='all'?' selected':'')+'>Toda la biblioteca</option></select></div></div>'+
+    '<div class="row2" style="margin-top:10px"><div class="field"><label for="gen-vd">Variedad en desayunos</label><select id="gen-vd" data-gen="vd"><option value="1"'+(+o.vd===1?' selected':'')+'>Sin variedad (todos iguales)</option><option value="2"'+(+o.vd===2?' selected':'')+'>Poca (dos tipos)</option><option value="3"'+(+o.vd===3?' selected':'')+'>Mucha (tres tipos)</option></select></div>'+
+    '<div class="field"><label for="gen-vm">Variedad en tentempiés y meriendas</label><select id="gen-vm" data-gen="vm"><option value="1"'+(+o.vm===1?' selected':'')+'>Poca o ninguna</option><option value="2"'+(+o.vm===2?' selected':'')+'>Cierta variedad</option><option value="3"'+(+o.vm===3?' selected':'')+'>Mucha variedad</option></select></div></div>'+
+    '<div class="bar" style="margin-top:12px"><button class="btn primary" data-act="gen-run">'+(run?'¿Sustituir el plan actual?':'Generar semana')+'</button>'+(hasItems?'<span class="small muted">Sustituye los platos del plan actual.</span>':'')+'</div></details>';
+}
+document.addEventListener('change',function(e){var el=e.target,k=el&&el.getAttribute&&el.getAttribute('data-gen');if(!k)return;T.genOpen=true;var o=genOpts(pat(S.ui.pid));o[k]=el.value});
+function genClick(a){
+  if(a!=='gen-run')return false;
+  var pl=curPlan(),p=pat(S.ui.pid);if(!pl)return true;T.genOpen=true;
+  var o=genOpts(p),has=pl.days.some(function(d){return d.some(function(c){return c.length})});
+  if(has&&T.confirm!=='gen'){setConfirm('gen');viewPlanner();return true}
+  T.confirm=null;
+  var r=genBuild(pl,p,o);
+  if(r.info.missing.length&&r.info.missing.length===pl.meals.length){toast('No hay platos que encajen con este paciente');viewPlanner();return true}
+  pl.days=r.days;S.ui.day=0;S.ui.meal=0;save();viewPlanner();
+  toast('Semana generada'+(r.info.missing.length?' (sin platos para: '+r.info.missing.join(', ')+')':'')+'. Revisa y ajusta lo que quieras.');
+  return true;
+}
+
 function viewPlanner(){
   var pl=curPlan(),p=pat(S.ui.pid);
   if(!S.patients.length){$('view').innerHTML='<div class="empty">Crea un paciente en la pestaña Pacientes para empezar a preparar su dieta.<br><br><button class="btn primary" data-act="tab" data-tab="patients">Ir a Pacientes</button></div>';return}
@@ -578,7 +672,7 @@ function viewPlanner(){
   h+='<div class="plan-layout"><div style="display:flex;flex-direction:column;gap:14px;min-width:0">'+
      '<div id="warns"></div><div class="card" style="padding:10px"><div class="gridwrap"><div class="pgrid" id="pgrid"></div></div>'+
      '<div class="bar" style="margin-top:10px"><label class="inline">Copiar día <select id="cp-from">'+dayOpts(S.ui.day)+'</select> a <select id="cp-to">'+dayOpts((S.ui.day+1)%7)+'</select></label><button class="btn sm" data-act="day-copy">Copiar</button><span class="grow"></span><button class="btn sm danger" data-act="day-clear">Vaciar el día seleccionado</button></div></div>'+
-     gmCard(pl)+tplCard(pl)+'<div class="card picker" id="picker"></div>'+obsCard(pl)+supCard(pl)+'</div>'+
+     genCard(pl,pat(S.ui.pid))+gmCard(pl)+tplCard(pl)+'<div class="card picker" id="picker"></div>'+obsCard(pl)+supCard(pl)+'</div>'+
      '<div class="card an" id="analysis"></div></div>';
   $('view').innerHTML=h;
   renderGrid();renderPicker();renderAnalysis();
@@ -838,6 +932,7 @@ document.addEventListener('click',function(e){
   if(gmClick(a,el))return;
   if(swapClick(a,el))return;
   if(tplClick(a,el))return;
+  if(genClick(a))return;
   switch(a){
     case 'tab':S.ui.tab=arg(el,'tab');T.confirm=null;save();render();break;
     case 'pat-new':var np={id:'p_'+uid(),name:'Nuevo paciente',kg:'',kcal:'',notes:''};S.patients.push(np);save();render();var inp=$('pn-'+np.id);if(inp){inp.focus();inp.select()}break;
@@ -1771,9 +1866,9 @@ function segList(p,list){
   if(!list.length)return '<div class="empty">No hay mediciones en este periodo.</div>';
   var rows=list.slice().reverse().map(function(r){
     var g=function(a,b,d){var v=segVal(p,r,a,b);return v==null?'—':fN(v,d)};
-    return '<tr><td>'+fLong(segT(r))+'<div class="small muted">'+esc(r.time||'')+'</div></td><td class="n">'+g('m','kg',1)+'</td><td class="n">'+g('d','imc',1)+'</td><td class="n">'+g('m','grasa',1)+'</td><td class="n">'+g('m','muskg',1)+'</td><td class="n">'+g('per','cintura',1)+'</td><td class="n">'+g('per','cadera',1)+'</td><td class="n">'+g('d','icc',2)+'</td><td>'+esc(r.nota||'')+(r.obs?'<div class="small muted">Obs.: '+esc(r.obs)+'</div>':'')+'</td><td class="n" style="white-space:nowrap"><button class="btn sm" data-act="seg-edit" data-id="'+r.id+'">Editar</button> <button class="btn sm danger" data-act="seg-del" data-id="'+r.id+'">'+(T.confirm==='seg'+r.id?'¿Seguro?':'Borrar')+'</button></td></tr>';
+    return '<tr><td>'+fLong(segT(r))+'<div class="small muted">'+esc(r.time||'')+'</div></td><td class="n">'+g('m','kg',1)+'</td><td class="n">'+g('d','imc',1)+'</td><td class="n">'+g('m','grasa',1)+'</td><td class="n">'+g('m','musc',1)+'</td><td class="n">'+g('m','muskg',1)+'</td><td class="n">'+g('per','cintura',1)+'</td><td class="n">'+g('per','cadera',1)+'</td><td class="n">'+g('d','icc',2)+'</td><td>'+esc(r.nota||'')+(r.obs?'<div class="small muted">Obs.: '+esc(r.obs)+'</div>':'')+'</td><td class="n" style="white-space:nowrap"><button class="btn sm" data-act="seg-edit" data-id="'+r.id+'">Editar</button> <button class="btn sm danger" data-act="seg-del" data-id="'+r.id+'">'+(T.confirm==='seg'+r.id?'¿Seguro?':'Borrar')+'</button></td></tr>';
   }).join('');
-  return '<div class="card"><div class="tablewrap"><table><thead><tr><th>Fecha</th><th class="n">Peso (kg)</th><th class="n">IMC</th><th class="n">% grasa</th><th class="n">Masa musc. (kg)</th><th class="n">Cintura (cm)</th><th class="n">Cadera (cm)</th><th class="n">ICC</th><th>Nota</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+  return '<div class="card"><div class="tablewrap"><table><thead><tr><th>Fecha</th><th class="n">Peso (kg)</th><th class="n">IMC</th><th class="n">% grasa</th><th class="n">Masa musc. (%)</th><th class="n">Masa musc. (kg)</th><th class="n">Cintura (cm)</th><th class="n">Cadera (cm)</th><th class="n">ICC</th><th>Nota</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
 }
 function segField(g,f,r){return '<div class="field"><label for="sg-'+g+'-'+f[0]+'">'+f[1]+'</label><input id="sg-'+g+'-'+f[0]+'" type="number" step="any" min="0" inputmode="decimal" value="'+esc((r[g]||{})[f[0]]!=null?(r[g]||{})[f[0]]:'')+'"></div>'}
 function segAcc(title,fields,g,open,r,note){return '<details class="acc"'+(open?' open':'')+'><summary>'+title+'</summary><div class="row3">'+fields.map(function(f){return segField(g,f,r)}).join('')+'</div>'+(note?'<p class="note" style="margin-top:10px">'+note+'</p>':'')+'</details>'}
@@ -1830,6 +1925,7 @@ function buildReport(p,list,note){
   var tiles=[['m.kg','Peso'],['m.grasa','Grasa corporal'],['m.muskg','Masa muscular'],['per.cintura','Cintura']];
   if(!by['per.cintura'])tiles[3]=['per.abdomen','Abdomen'];
   if(!by[tiles[3][0]])tiles[3]=['d.imc','IMC'];
+  if(!by['m.muskg']&&by['m.musc'])tiles[2]=['m.musc','Masa muscular (%)'];
   tiles=tiles.filter(function(t){return by[t[0]]});
   if(tiles.length){
     var tw=(W-2*M-(tiles.length-1)*4)/tiles.length;
