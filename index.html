@@ -353,7 +353,7 @@ function render(){
 
 /* ---------- pacientes ---------- */
 function viewPatients(){
-  var h='<div class="bar"><h2>Pacientes</h2><span class="grow"></span><button class="btn primary" data-act="pat-new">Nuevo paciente</button></div>'+dueBanner();
+  var h='<div class="bar"><h2>Pacientes</h2><span class="grow"></span><button class="btn primary" data-act="pat-new">Nuevo paciente</button></div>'+ctBanner()+dueBanner();
   if(!S.patients.length)h+='<div class="empty">Todavía no hay pacientes. Pulsa «Nuevo paciente» para crear el primero. No hay límite.</div>';
   h+='<div class="cols">'+S.patients.map(function(p){
     var n=plansOf(p.id).length;
@@ -361,7 +361,7 @@ function viewPatients(){
     '<div class="row2" style="margin-top:10px"><div class="field"><label for="pk-'+p.id+'">Peso (kg)</label><input id="pk-'+p.id+'" type="number" step="0.1" data-act="pat-edit" data-f="kg" data-pid="'+p.id+'" value="'+esc(p.kg)+'"></div>'+
     '<div class="field"><label for="pc-'+p.id+'">Objetivo (kcal/día)</label><input id="pc-'+p.id+'" type="number" step="10" data-act="pat-edit" data-f="kcal" data-pid="'+p.id+'" value="'+esc(p.kcal)+'"></div></div>'+
     '<div class="field" style="margin-top:10px"><label for="pt-'+p.id+'">Notas</label><textarea id="pt-'+p.id+'" data-act="pat-edit" data-f="notes" data-pid="'+p.id+'" style="min-height:70px">'+esc(p.notes)+'</textarea></div>'+
-    (function(){var nx=agNext(p.id);return nx?'<div class="small" style="margin-top:10px;color:var(--accent)">Próxima cita: <b>'+esc(agFechaCorta(nx.date))+' '+esc(nx.time||'')+'</b></div>':''})()+'<div class="bar" style="margin-top:12px"><span class="small muted">'+n+(n===1?' plan':' planes')+'</span><span class="grow"></span>'+
+    (function(){var nx=agNext(p.id);return nx?'<div class="small" style="margin-top:10px;color:var(--accent)">Próxima cita: <b>'+esc(agFechaCorta(nx.date))+' '+esc(nx.time||'')+'</b></div>':''})()+ctCard(p)+'<div class="bar" style="margin-top:12px"><span class="small muted">'+n+(n===1?' plan':' planes')+'</span><span class="grow"></span>'+
     '<button class="btn sm" data-act="pat-iv" data-pid="'+p.id+'">Entrevista</button><button class="btn sm" data-act="pat-seg" data-pid="'+p.id+'">Seguimiento</button><button class="btn sm" data-act="pat-ag" data-pid="'+p.id+'">Agendar cita</button><button class="btn sm" data-act="pat-open" data-pid="'+p.id+'">Abrir planes</button>'+
     '<button class="btn sm danger" data-act="pat-del" data-pid="'+p.id+'">'+(T.confirm==='pat'+p.id?'¿Seguro? Pulsa otra vez':'Eliminar')+'</button></div></div>';
   }).join('')+'</div>';
@@ -561,6 +561,88 @@ function dueBanner(){
   var l=reviewDue();if(!l.length)return '';
   return '<div class="banner" style="margin-bottom:12px"><b>Revisiones pendientes ('+l.length+')</b><span class="small"> · pacientes sin plan ni medición en más de '+(+(S.cfg.revDias||28))+' días y sin cita próxima</span><ul style="margin:6px 0 0;padding-left:18px">'+
     l.slice(0,6).map(function(x){return '<li>'+esc(x.p.name)+' <span class="muted small">(hace '+x.n+' días)</span> <button class="btn sm" data-act="pat-ag" data-pid="'+x.p.id+'">Agendar cita</button></li>'}).join('')+'</ul>'+(l.length>6?'<div class="small" style="margin-top:4px">Y '+(l.length-6)+' más.</div>':'')+'</div>';
+}
+
+/* ---------- contacto con pacientes y WhatsApp (web o app) ---------- */
+function waUrl(raw,msg){
+  var ph=String(raw||'').replace(/[^\d+]/g,'');if(!ph)return '';
+  if(ph.charAt(0)==='+')ph=ph.slice(1);else if(ph.length===9)ph='34'+ph;
+  return S.cfg.waMode==='app'?'https://wa.me/'+ph+'?text='+encodeURIComponent(msg):'https://web.whatsapp.com/send?phone='+ph+'&text='+encodeURIComponent(msg);
+}
+var CT_TPL='Hola {nombre}, ¿qué tal vas? Hace tiempo que no sé de ti. ¿Quieres que revisemos cómo va el plan y te busco hueco para una revisión? {nutri}';
+function ctLim(){return Math.max(1,+(S.cfg.ctDias||21))}
+function ctMsg(p){var iv=p.iv||{},nom=iv.nombre||String(p.name||'').split(' ')[0];
+  return (S.cfg.ctTpl||CT_TPL).replace(/\{nombre\}/g,nom).replace(/\{nutri\}/g,S.cfg.nutri||'').replace(/\s+$/,'')}
+function ctRef(p){
+  if(p.ct&&p.ct.d)return {d:p.ct.d,via:p.ct.via||'',real:true};
+  var lp=lastPlanDate(p.id),ls=segSorted(p,false).pop(),ref=[lp,ls?ls.date:''].sort().pop();
+  return ref?{d:ref,via:'',real:false}:null;
+}
+function ctMark(pid,via){
+  var p=pat(pid);if(!p)return;
+  T.ctPrev=T.ctPrev||{};T.ctPrev[pid]={v:p.ct||null};
+  p.ct={d:todayISO(),via:via||'Manual'};save();
+}
+function ctWhen(n){return n===0?'hoy':'hace '+n+(n===1?' día':' días')}
+function ctDue(){
+  var lim=ctLim(),out=[];
+  S.patients.forEach(function(p){
+    if((p.est||'activo')!=='activo')return;
+    var r=ctRef(p),n=r?daysSince(r.d):null;
+    if(!r)out.push({p:p,n:null,r:null});else if(n!=null&&n>=lim)out.push({p:p,n:n,r:r});
+  });
+  return out.sort(function(a,b){return (b.n==null?-1:b.n)-(a.n==null?-1:a.n)});
+}
+function ctBanner(){
+  var l=ctDue();if(!l.length)return '';
+  return '<div class="banner" style="margin-bottom:12px"><b>Sin contacto reciente ('+l.length+')</b><span class="small"> · pacientes activos con '+ctLim()+' días o más sin contacto</span><ul style="margin:6px 0 0;padding-left:18px">'+
+    l.slice(0,8).map(function(x){
+      var wa=waUrl(x.p.iv&&x.p.iv.movil,ctMsg(x.p)),info=!x.r?'sin contacto ni mediciones anotados':x.r.real?ctWhen(x.n)+(x.r.via?' · '+esc(x.r.via):''):'sin contacto anotado · última actividad '+ctWhen(x.n);
+      return '<li style="margin-bottom:4px">'+esc(x.p.name)+' <span class="muted small">('+info+')</span> '+
+        (wa?'<a class="btn sm" href="'+wa+'" target="_blank" rel="noopener" data-ct="'+x.p.id+'|WhatsApp">Escribir</a> ':'')+
+        '<button class="btn sm" data-act="ct-now" data-pid="'+x.p.id+'">Contacté hoy</button></li>'}).join('')+'</ul>'+(l.length>8?'<div class="small" style="margin-top:4px">Y '+(l.length-8)+' más (están en sus tarjetas).</div>':'')+'</div>';
+}
+function ctCard(p){
+  var r=ctRef(p),lim=ctLim(),n=r?daysSince(r.d):null,col='var(--ok)',txt,est=p.est||'activo';
+  if(!r){txt='Sin contacto ni mediciones anotados';col='var(--muted)'}
+  else{
+    if(n>=lim)col='var(--bad)';else if(n>=lim*0.66)col='var(--warn)';
+    txt=(r.real?'Último contacto: ':'Sin contacto anotado · última actividad: ')+'<b>'+ctWhen(n)+'</b>'+(r.real&&r.via?' ('+esc(r.via)+')':'');
+  }
+  if(est!=='activo')col='var(--muted)';
+  var wa=waUrl(p.iv&&p.iv.movil,ctMsg(p));
+  return '<div style="margin-top:10px"><div class="small" style="color:'+col+'">'+txt+'</div><div class="bar" style="margin-top:6px">'+
+    (wa?'<a class="btn sm" href="'+wa+'" target="_blank" rel="noopener" data-ct="'+p.id+'|WhatsApp">Escribir</a>':'')+
+    '<button class="btn sm" data-act="ct-now" data-pid="'+p.id+'">Contacté hoy</button>'+
+    (T.ctPrev&&T.ctPrev[p.id]?'<button class="btn sm" data-act="ct-undo" data-pid="'+p.id+'">Deshacer</button>':'')+
+    '<span class="grow"></span><label class="small muted" for="ce-'+p.id+'">Estado</label><select id="ce-'+p.id+'" data-ctest="'+p.id+'">'+
+    [['activo','Activo'],['pausa','En pausa'],['alta','Alta']].map(function(o){return '<option value="'+o[0]+'"'+(est===o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('')+'</select></div></div>';
+}
+function ctSettingsCard(){
+  return '<div class="card"><h3>Contacto con pacientes</h3>'+
+    '<div class="field" style="margin-top:10px"><label for="ct-wa">Los botones de WhatsApp abren</label><select id="ct-wa" data-ctcfg="waMode"><option value="web"'+(S.cfg.waMode==='app'?'':' selected')+'>WhatsApp Web (en el navegador)</option><option value="app"'+(S.cfg.waMode==='app'?' selected':'')+'>La aplicación de WhatsApp instalada</option></select></div>'+
+    '<p class="small muted">Con «WhatsApp Web» se usa la sesión de WhatsApp (por ejemplo Business) que tengas abierta en el navegador, no la aplicación de escritorio.</p>'+
+    '<div class="field" style="margin-top:10px"><label for="ct-dias">Avisar cuando pasen estos días sin contacto</label><input id="ct-dias" type="number" min="1" step="1" data-ctcfg="ctDias" value="'+ctLim()+'"></div>'+
+    '<div class="field" style="margin-top:10px"><label for="ct-tpl">Mensaje para retomar el contacto (usa {nombre} y {nutri})</label><textarea id="ct-tpl" data-ctcfg="ctTpl" style="min-height:80px">'+esc(S.cfg.ctTpl||CT_TPL)+'</textarea></div></div>';
+}
+document.addEventListener('change',function(e){
+  var el=e.target,k=el&&el.getAttribute&&el.getAttribute('data-ctcfg'),pid=el&&el.getAttribute&&el.getAttribute('data-ctest');
+  if(pid){var p=pat(pid);if(p){p.est=el.value;save();viewPatients()}return}
+  if(!k)return;
+  if(k==='waMode')S.cfg.waMode=el.value;
+  else if(k==='ctDias')S.cfg.ctDias=Math.max(1,Math.round(+el.value)||21);
+  save();
+});
+document.addEventListener('input',function(e){var el=e.target;if(el&&el.getAttribute&&el.getAttribute('data-ctcfg')==='ctTpl'){S.cfg.ctTpl=el.value===CT_TPL?'':el.value;save()}});
+document.addEventListener('click',function(e){
+  var a=e.target.closest&&e.target.closest('a[data-ct]');if(!a)return;
+  var s=a.getAttribute('data-ct').split('|');ctMark(s[0],s[1]);
+  setTimeout(function(){if(S.ui.tab==='patients')viewPatients()},500);
+},true);
+function ctClick(a,el){
+  if(a==='ct-now'){ctMark(arg(el,'pid'),'Manual');toast('Contacto anotado hoy');if(S.ui.tab==='patients')viewPatients();return true}
+  if(a==='ct-undo'){var pid=arg(el,'pid'),p=pat(pid),pv=T.ctPrev&&T.ctPrev[pid];if(p&&pv){if(pv.v)p.ct=pv.v;else delete p.ct;delete T.ctPrev[pid];save();viewPatients()}return true}
+  return false;
 }
 
 /* ---------- generador automático de dieta ---------- */
@@ -907,7 +989,7 @@ function viewSettings(){
   '<div class="card"><h3>Tu marca en el PDF</h3><div class="field" style="margin-top:10px"><label for="cfg-nutri">Nombre profesional (se usa si no subes logo)</label><input id="cfg-nutri" value="'+esc(S.cfg.nutri)+'" placeholder="Nombre y apellidos · Nutricionista"></div>'+
   '<div class="field" style="margin-top:10px"><label for="cfg-logo">Logo (PNG o JPG)</label><input type="file" id="cfg-logo" accept="image/png,image/jpeg"></div>'+
   (lg?'<img class="logo-prev" alt="Logo actual" src="'+lg.d+'"><button class="btn sm danger" data-act="logo-del">Quitar logo</button>':'<p class="small muted">Sin logo.</p>')+'</div>'+
-  fsCard()+
+  fsCard()+ctSettingsCard()+
   '<div class="card"><h3>Copia de seguridad</h3><p class="small muted">Todo se guarda en este navegador. Descarga una copia con frecuencia y úsala para restaurar o pasar tus datos a otro dispositivo.</p><div class="bar"><button class="btn primary" data-act="backup" id="btn-backup">Descargar copia (JSON)</button></div>'+
   '<div class="field" style="margin-top:14px"><label for="imp-json">Restaurar desde una copia (reemplaza los datos actuales)</label><input type="file" id="imp-json" accept=".json,application/json"></div></div>'+
   '<div class="card"><h3>Importar pacientes (añadir)</h3><p class="small muted">Suma pacientes y su seguimiento desde un archivo JSON sin borrar nada. Si ya existe un paciente con el mismo nombre, solo se añaden las mediciones que falten.</p><div class="field"><label for="imp-pat">Archivo de pacientes</label><input type="file" id="imp-pat" accept=".json,application/json"></div></div>'+
@@ -927,6 +1009,7 @@ document.addEventListener('click',function(e){
   if(ivClick(a,el,e))return;
   if(segClick(a,el))return;
   if(agClick(a,el))return;
+  if(ctClick(a,el))return;
   if(repClick(a))return;
   if(qClick(a))return;
   if(gmClick(a,el))return;
@@ -1540,13 +1623,13 @@ function qMsg(p){var iv=p.iv||{},nom=iv.nombre||String(p.name||'').split(' ')[0]
   return 'Hola '+nom+', antes de nuestra consulta te pido que rellenes este cuestionario (te llevará unos minutos): '+qUrl()+' ¡Muchas gracias! '+(S.cfg.nutri||'')}
 function qPanel(p){
   var iv=p.iv||{},ph=String(iv.movil||'').replace(/[^\d+]/g,''),msg=qMsg(p),wa='';
-  if(ph){if(ph.charAt(0)==='+')ph=ph.slice(1);else if(ph.length===9)ph='34'+ph;wa='https://wa.me/'+ph+'?text='+encodeURIComponent(msg)}
+  wa=waUrl(iv.movil,msg);
   var ml=iv.email?'mailto:'+iv.email+'?subject='+encodeURIComponent('Cuestionario previo a tu consulta')+'&body='+encodeURIComponent(msg):'';
   return '<details class="card" style="margin-bottom:12px"><summary><b>Enviar cuestionario previo al paciente</b></summary>'+
     '<p class="small muted">Abre WhatsApp o tu correo con el mensaje y el enlace ya escritos; tú solo das a enviar. Usa el móvil y el email de la ficha del paciente.</p>'+
     '<div class="bar"><span class="small muted grow" style="min-width:0;overflow-wrap:anywhere">'+esc(msg)+'</span></div>'+
-    '<div class="bar" style="margin-top:8px">'+(wa?'<a class="btn primary" href="'+wa+'" target="_blank" rel="noopener">Enviar por WhatsApp</a>':'<span class="small muted">Falta el móvil del paciente (paso «Paciente»)</span>')+
-    (ml?'<a class="btn" href="'+esc(ml)+'" target="_blank" rel="noopener">Enviar por email</a>':'')+'<button type="button" class="btn" data-act="q-copy">Copiar mensaje</button></div>'+
+    '<div class="bar" style="margin-top:8px">'+(wa?'<a class="btn primary" href="'+wa+'" target="_blank" rel="noopener" data-ct="'+p.id+'|WhatsApp">Enviar por WhatsApp</a>':'<span class="small muted">Falta el móvil del paciente (paso «Paciente»)</span>')+
+    (ml?'<a class="btn" href="'+esc(ml)+'" target="_blank" rel="noopener" data-ct="'+p.id+'|Email">Enviar por email</a>':'')+'<button type="button" class="btn" data-act="q-copy">Copiar mensaje</button></div>'+
     '<div class="field" style="margin-top:10px"><label for="q-url">Enlace del cuestionario</label><input id="q-url" data-qurl="1" value="'+esc(qUrl())+'"></div></details>';
 }
 document.addEventListener('input',function(e){var el=e.target;if(el&&el.getAttribute&&el.getAttribute('data-qurl')){S.cfg.cuestUrl=el.value.trim()===Q_URL?'':el.value;save()}});
@@ -1662,7 +1745,7 @@ function agMsg(a){
 function agWa(a){
   var p=pat(a.pid),ph=String((p&&p.iv&&p.iv.movil)||'').replace(/[^\d+]/g,'');if(!ph)return '';
   if(ph.charAt(0)==='+')ph=ph.slice(1);else if(ph.length===9)ph='34'+ph;
-  return 'https://wa.me/'+ph+'?text='+encodeURIComponent(agMsg(a));
+  return waUrl(ph,agMsg(a));
 }
 function agMail(a){
   var p=pat(a.pid),em=p&&p.iv&&p.iv.email;if(!em)return '';
@@ -1681,8 +1764,8 @@ function agRow(a){
   var p=pat(a.pid),wa=agWa(a),ml=agMail(a);
   return '<li class="ag-row'+(a.done?' done':'')+'"><div class="ag-main"><b>'+esc(agFechaCorta(a.date))+' · '+esc(a.time||'')+'</b> <span>'+esc(p?p.name:'(paciente borrado)')+'</span> <span class="muted small">'+esc(a.tipo||'')+(a.dur?' · '+esc(a.dur)+' min':'')+'</span>'+
     (a.nota?'<div class="small muted">'+esc(a.nota)+'</div>':'')+(a.rem?'<div class="small" style="color:var(--accent)">Recordatorio abierto el '+esc(agFechaCorta(a.rem))+'</div>':'')+'</div><div class="ag-btns">'+
-    (wa?'<a class="btn sm" data-act="ag-sent" data-id="'+a.id+'" href="'+wa+'" target="_blank" rel="noopener">WhatsApp</a>':'<span class="small muted" title="Falta el móvil en la entrevista">Sin móvil</span>')+
-    (ml?'<a class="btn sm" data-act="ag-sent" data-id="'+a.id+'" href="'+esc(ml)+'" target="_blank" rel="noopener">Email</a>':'')+
+    (wa?'<a class="btn sm" data-act="ag-sent" data-ct="'+a.pid+'|WhatsApp" data-id="'+a.id+'" href="'+wa+'" target="_blank" rel="noopener">WhatsApp</a>':'<span class="small muted" title="Falta el móvil en la entrevista">Sin móvil</span>')+
+    (ml?'<a class="btn sm" data-act="ag-sent" data-ct="'+a.pid+'|Email" data-id="'+a.id+'" href="'+esc(ml)+'" target="_blank" rel="noopener">Email</a>':'')+
     '<button class="btn sm" data-act="ag-ics" data-id="'+a.id+'">Calendario</button>'+
     '<button class="btn sm" data-act="ag-done" data-id="'+a.id+'">'+(a.done?'Reabrir':'Hecha')+'</button>'+
     '<button class="btn sm danger" data-act="ag-del" data-id="'+a.id+'">'+(T.confirm==='ag'+a.id?'¿Seguro?':'Borrar')+'</button></div></li>';
@@ -1769,8 +1852,18 @@ function segVal(p,r,g,k){
     if(k==='sumpli'){var s=0,n=0;SG_PLI.forEach(function(f){var v=num(r.pli[f[0]]);if(v){s+=v;n++}});return n>=3?s:null}
     return null;
   }
-  var v=num(r[g]&&r[g][k]);return v>0?v:null;
+  var v=num(r[g]&&r[g][k]);
+  if(v>0)return v;
+  if(g==='m'){
+    var pr=SG_PAIRS,kg=num(r.m&&r.m.kg);
+    if(kg>0)for(var i=0;i<pr.length;i++){
+      if(k===pr[i][1]){var q=num(r.m[pr[i][0]]);if(q>0)return kg*q/100}
+      if(k===pr[i][0]){var w=num(r.m[pr[i][1]]);if(w>0)return w/kg*100}
+    }
+  }
+  return null;
 }
+var SG_PAIRS=[['grasa','grasakg'],['magra','magrakg'],['musc','muskg'],['agua','aguakg']];
 function segPts(p,list,g,k){
   var o=[];list.forEach(function(r){var y=segVal(p,r,g,k);if(y!=null)o.push({t:segT(r),y:y})});return o;
 }
@@ -2022,7 +2115,7 @@ function repLinks(p){
     msg='Hola '+nom+', te adjunto tu informe de progreso tras la revisión de hoy. Cualquier duda me dices. ¡Un saludo! '+(S.cfg.nutri||''),
     ph=String(iv.movil||'').replace(/[^\d+]/g,'');
   if(ph.charAt(0)==='+')ph=ph.slice(1);else if(ph.length===9)ph='34'+ph;
-  return {wa:ph?'https://wa.me/'+ph+'?text='+encodeURIComponent(msg):'',mail:iv.email?'mailto:'+iv.email+'?subject='+encodeURIComponent('Tu informe de progreso')+'&body='+encodeURIComponent(msg):''};
+  return {wa:ph?waUrl(ph,msg):'',mail:iv.email?'mailto:'+iv.email+'?subject='+encodeURIComponent('Tu informe de progreso')+'&body='+encodeURIComponent(msg):''};
 }
 function repPanel(p){
   var lk=repLinks(p),note=(T.segNote&&T.segNote[p.id])||'';
@@ -2030,8 +2123,8 @@ function repPanel(p){
     '<p class="small muted">Genera un PDF con las gráficas y la evolución del periodo elegido arriba. Descárgalo y adjúntalo en WhatsApp o en el correo (los botones abren el mensaje ya escrito).</p>'+
     '<div class="field"><label for="sg-note">Comentario para el paciente (opcional, saldrá en el informe)</label><textarea id="sg-note" data-sgnote="'+p.id+'" style="min-height:70px">'+esc(note)+'</textarea></div>'+
     '<div class="bar" style="margin-top:10px"><button class="btn primary" data-act="rep-pdf">Descargar informe PDF</button>'+
-    (lk.wa?'<a class="btn" href="'+lk.wa+'" target="_blank" rel="noopener">WhatsApp</a>':'<span class="small muted">Sin móvil en la entrevista</span>')+
-    (lk.mail?'<a class="btn" href="'+esc(lk.mail)+'" target="_blank" rel="noopener">Email</a>':'')+'</div></details>';
+    (lk.wa?'<a class="btn" href="'+lk.wa+'" target="_blank" rel="noopener" data-ct="'+p.id+'|WhatsApp">WhatsApp</a>':'<span class="small muted">Sin móvil en la entrevista</span>')+
+    (lk.mail?'<a class="btn" href="'+esc(lk.mail)+'" target="_blank" rel="noopener" data-ct="'+p.id+'|Email">Email</a>':'')+'</div></details>';
 }
 document.addEventListener('input',function(e){var el=e.target,k=el&&el.getAttribute&&el.getAttribute('data-sgnote');if(k){T.segNote=T.segNote||{};T.segNote[k]=el.value}});
 function repClick(a){
