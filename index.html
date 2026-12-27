@@ -184,6 +184,7 @@ label.inline{display:inline-flex;flex-direction:row;align-items:center;gap:6px}
 .suprow input,.suprow select{width:100%}
 .suprow .f1{flex:1 1 80px}.suprow .f2{flex:2 1 150px}.suprow .f3{flex:3 1 200px}
 .suprow .supbtn{display:flex;gap:6px}
+.trrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.trrow .trn{flex:3 1 240px}.trrow .trs{flex:1 1 150px}.trrow.ss{padding-left:18px;border-left:3px solid var(--accent)}
 </style>
 
 <div class="wrap">
@@ -340,14 +341,14 @@ function ingText(it){ // texto de ingredientes para 1 persona
 }
 
 /* ---------- navegación ---------- */
-var TABS=[['patients','Pacientes'],['interview','Entrevista'],['seg','Seguimiento'],['agenda','Agenda'],['planner','Planificador'],['dishes','Platos'],['foods','Alimentos'],['settings','Ajustes']];
+var TABS=[['patients','Pacientes'],['interview','Entrevista'],['seg','Seguimiento'],['agenda','Agenda'],['planner','Planificador'],['train','Entrenamientos'],['dishes','Platos'],['foods','Alimentos'],['settings','Ajustes']];
 function renderNav(){
   $('nav').innerHTML=TABS.map(function(t){return '<button role="tab" data-act="tab" data-tab="'+t[0]+'" aria-selected="'+(S.ui.tab===t[0])+'">'+t[1]+'</button>'}).join('');
 }
 function render(){
   renderNav();
   var v=S.ui.tab;
-  if(v==='patients')viewPatients();else if(v==='interview')viewInterview();else if(v==='seg')viewSeg();else if(v==='agenda')viewAgenda();else if(v==='dishes')viewDishes();else if(v==='foods')viewFoods();else if(v==='settings')viewSettings();else viewPlanner();
+  if(v==='patients')viewPatients();else if(v==='interview')viewInterview();else if(v==='seg')viewSeg();else if(v==='train')viewTrain();else if(v==='agenda')viewAgenda();else if(v==='dishes')viewDishes();else if(v==='foods')viewFoods();else if(v==='settings')viewSettings();else viewPlanner();
   var dl=$('foodlist');dl.innerHTML=S.foods.map(function(f){return '<option value="'+esc(f.name)+'">'}).join('');
 }
 
@@ -1015,12 +1016,13 @@ document.addEventListener('click',function(e){
   if(gmClick(a,el))return;
   if(swapClick(a,el))return;
   if(tplClick(a,el))return;
+  if(trClick(a,el))return;
   if(genClick(a))return;
   switch(a){
     case 'tab':S.ui.tab=arg(el,'tab');T.confirm=null;save();render();break;
     case 'pat-new':var np={id:'p_'+uid(),name:'Nuevo paciente',kg:'',kcal:'',notes:''};S.patients.push(np);save();render();var inp=$('pn-'+np.id);if(inp){inp.focus();inp.select()}break;
     case 'pat-open':S.ui.pid=arg(el,'pid');S.ui.planId=null;S.ui.tab='planner';save();render();break;
-    case 'pat-del':var pid=arg(el,'pid');if(T.confirm==='pat'+pid){S.patients=S.patients.filter(function(p){return p.id!==pid});S.plans=S.plans.filter(function(p){return p.pid!==pid});T.confirm=null;save();render()}else{setConfirm('pat'+pid);render()}break;
+    case 'pat-del':var pid=arg(el,'pid');if(T.confirm==='pat'+pid){S.patients=S.patients.filter(function(p){return p.id!==pid});S.trains=(S.trains||[]).filter(function(x){return x.pid!==pid});S.plans=S.plans.filter(function(p){return p.pid!==pid});T.confirm=null;save();render()}else{setConfirm('pat'+pid);render()}break;
     case 'plan-new':var pl2=emptyPlan(S.ui.pid,null,mealsFromIv(pat(S.ui.pid)));S.plans.push(pl2);S.ui.planId=pl2.id;save();render();break;
     case 'plan-dup':if(pl){var c=JSON.parse(JSON.stringify(pl));c.id='pl_'+uid();c.date=todayISO();S.plans.push(c);S.ui.planId=c.id;save();render();toast('Plan duplicado con la fecha de hoy')}break;
     case 'plan-del':if(T.confirm==='plan'){S.plans=S.plans.filter(function(p){return p.id!==pl.id});S.ui.planId=null;T.confirm=null;save();render()}else{setConfirm('plan');render()}break;
@@ -2408,6 +2410,180 @@ var PACK_GAL_FOODS=[
 'Dulce de membrillo|Otros|240|0.5|60|0.1|2|10|10|0.3||cucharada de postre=15'
 ];
 var PACK_GAL_DISH=[["Pulpo á feira con patata cocida",["Comida"],[["Pulpo cocido",150,"1 ración"],["Patata",200,"1 unidad grande"],["Aceite de oliva",8,"1 cucharada sopera rasa"],["Pimentón",2,"Al gusto"]],"1. Cocer la patata con piel en agua con sal hasta que esté tierna. Pelar y cortar en rodajas gruesas.\n2. Cortar el pulpo en rodajas con tijera o cuchillo y templarlo unos segundos en su caldo o al microondas.\n3. Servir el pulpo sobre las patatas, aliñar con el aceite, sal gruesa y pimentón."],["Caldo gallego ligero",["Comida","Cena"],[["Berza",150,"1 plato"],["Patata",100,"1 unidad pequeña"],["Alubias cocidas",80,"1/3 de vaso"],["Grelos",50,"1 puñado"],["Lacón magro cocido",40,"2 lonchas"],["Aceite de oliva",5,"1 cucharada de postre"]],"1. Poner agua a cocer con el lacón cortado en dados y la patata en trozos.\n2. Añadir la berza y los grelos troceados y cocer unos 25 minutos.\n3. Incorporar las alubias cocidas escurridas y cocer 5 minutos más.\n4. Rectificar de sal y servir con el aceite en crudo."],["Merluza a la gallega con patata",["Comida","Cena"],[["Merluza",200,"1 rodaja gruesa"],["Patata",150,"1 unidad mediana"],["Cebolla",50,"1/3 de cebolla"],["Ajo",5,"1 diente"],["Pimentón",1,"1 pellizco"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Cocer la patata en rodajas con la cebolla en láminas en agua con sal durante 10 minutos.\n2. Añadir la merluza y cocer 6-8 minutos hasta que esté en su punto.\n3. Escurrir y emplatar la merluza sobre las patatas y la cebolla.\n4. Dorar el ajo laminado en el aceite sin que se queme, retirar del fuego, añadir el pimentón y verter sobre el plato."],["Merluza en salsa verde con almejas y guisantes",["Comida"],[["Merluza",200,"1 rodaja gruesa"],["Almejas",100,"10 unidades"],["Guisantes",60,"1/2 vaso"],["Ajo",5,"1 diente"],["Perejil",3,"1 ramillete"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Poner las almejas en agua con sal 30 minutos para que suelten la arena.\n2. Sofreír el ajo picado en el aceite, añadir un chorrito de agua y el perejil picado.\n3. Añadir la merluza y los guisantes, tapar y cocer 5 minutos moviendo la cazuela.\n4. Incorporar las almejas, tapar hasta que se abran y servir enseguida."],["Lubina al horno con patatas y pimiento",["Comida","Cena"],[["Lubina",220,"1 pieza pequeña (con espinas)"],["Patata",150,"1 unidad mediana"],["Pimiento verde",70,"1 unidad pequeña"],["Cebolla",50,"1/3 de cebolla"],["Aceite de oliva",8,"1 cucharada sopera rasa"],["Limón",15,"1 rodaja"]],"1. Precalentar el horno a 200 °C.\n2. Colocar en una bandeja las patatas en rodajas finas, la cebolla y el pimiento en tiras con sal y la mitad del aceite. Hornear 20 minutos.\n3. Poner la lubina limpia encima, salar, añadir el limón y el resto del aceite.\n4. Hornear 15-20 minutos más hasta que el pescado esté hecho."],["Bacalao con garbanzos y espinacas",["Comida"],[["Bacalao desalado",180,"1 lomo"],["Garbanzos cocidos",150,"1 vaso"],["Espinaca",100,"1 plato pequeño"],["Cebolla",40,"1/4 de cebolla"],["Ajo",5,"1 diente"],["Pimentón",1,"1 pellizco"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Sofreír la cebolla y el ajo picados en el aceite a fuego suave.\n2. Añadir el pimentón, las espinacas y los garbanzos escurridos y rehogar 3 minutos.\n3. Poner el bacalao desalado encima, tapar y cocinar 8 minutos a fuego medio.\n4. Servir caliente."],["Arroz con mejillones y pimiento",["Comida"],[["Arroz blanco crudo",70,"1 vaso pequeño"],["Mejillones",150,"1 ración"],["Pimiento rojo",50,"1/2 unidad pequeña"],["Cebolla",40,"1/4 de cebolla"],["Tomate triturado",30,"2 cucharadas soperas"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Abrir los mejillones al vapor, reservar el caldo y sacarlos de las conchas.\n2. Sofreír la cebolla y el pimiento picados, añadir el tomate y el arroz y rehogar 1 minuto.\n3. Cubrir con unas 2 partes de caldo de los mejillones y agua por 1 de arroz y cocer 16-18 minutos.\n4. Añadir los mejillones al final y dejar reposar 3 minutos."],["Arroz caldoso con gambas y almejas",["Comida"],[["Arroz blanco crudo",70,"1 vaso pequeño"],["Gamba o camarón",100,"6 gambas"],["Almejas",100,"10 unidades"],["Tomate triturado",40,"3 cucharadas soperas"],["Pimiento rojo",40,"1/2 unidad pequeña"],["Caldo de pescado",250,"1 vaso grande"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Sofreír el pimiento picado, añadir el tomate y el arroz.\n2. Verter el caldo de pescado caliente y cocer 15 minutos.\n3. Añadir las gambas y las almejas (ya purgadas) y cocer 4 minutos más hasta que se abran.\n4. Servir caldoso."],["Lentejas estofadas con verduras y lacón",["Comida"],[["Lentejas secas",70,"1/2 vaso"],["Zanahoria",50,"1 unidad pequeña"],["Patata",50,"1/2 unidad pequeña"],["Cebolla",30,"1/4 de cebolla"],["Pimiento verde",30,"1/2 unidad pequeña"],["Lacón magro cocido",40,"2 lonchas"],["Aceite de oliva",5,"1 cucharada de postre"]],"1. Poner las lentejas en cazuela con agua fría, la cebolla, el pimiento, la zanahoria y el lacón en dados.\n2. Cocer a fuego suave unos 25 minutos.\n3. Añadir la patata en trozos y cocer 15 minutos más.\n4. Retirar del fuego, añadir el aceite y dejar reposar 5 minutos."],["Rape en salsa de marisco con arroz",["Comida"],[["Rape",200,"1 rodaja"],["Gamba o camarón",60,"4 gambas"],["Arroz blanco crudo",60,"1 vaso pequeño"],["Tomate triturado",40,"3 cucharadas soperas"],["Cebolla",30,"1/4 de cebolla"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Cocer el arroz en agua con sal y escurrir.\n2. Sofreír la cebolla picada, añadir el tomate y las gambas peladas y cocinar 3 minutos.\n3. Poner el rape troceado en la salsa, tapar y cocinar 6 minutos.\n4. Servir con el arroz."],["Caballa al horno con patata y cebolla",["Comida","Cena"],[["Caballa",180,"2 filetes"],["Patata",150,"1 unidad mediana"],["Cebolla",60,"1/3 de cebolla"],["Pimiento verde",50,"1/2 unidad"],["Aceite de oliva",5,"1 cucharada de postre"]],"1. Precalentar el horno a 200 °C.\n2. Hornear la patata en rodajas con la cebolla y el pimiento con sal y la mitad del aceite durante 20 minutos.\n3. Poner los filetes de caballa encima, salar y rociar con el resto del aceite.\n4. Hornear 10-12 minutos más."],["Lomo de cerdo adobado con pimientos de Padrón y patata",["Comida"],[["Lomo de cerdo",150,"2 filetes"],["Pimientos de Padrón",80,"8 unidades"],["Patata",150,"1 unidad mediana"],["Pimentón",2,"Al gusto"],["Ajo",3,"1/2 diente"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Adobar el lomo con el ajo machacado, el pimentón y sal durante 30 minutos.\n2. Cocer la patata en rodajas y reservar.\n3. Hacer el lomo a la plancha con unas gotas de aceite, 3 minutos por lado.\n4. Saltear los pimientos de Padrón con el resto del aceite y sal gruesa. Servir todo junto."],["Pollo de corral al horno con castañas y verduras",["Comida"],[["Pollo, muslo/contramuslo",200,"1 muslo pequeño"],["Castañas asadas",60,"5 unidades"],["Zanahoria",80,"1 unidad grande"],["Cebolla",50,"1/3 de cebolla"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Precalentar el horno a 190 °C.\n2. Colocar el pollo salpimentado en una bandeja con la cebolla y la zanahoria en trozos y el aceite.\n3. Hornear 35 minutos y añadir las castañas peladas.\n4. Hornear 10 minutos más hasta que el pollo esté dorado."],["Pechuga de pollo con grelos y patata cocida",["Comida"],[["Pechuga de pollo",200,"1 filete grande"],["Grelos",150,"1 ración"],["Patata",150,"1 unidad mediana"],["Ajo",5,"1 diente"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Cocer la patata y los grelos en agua con sal (patata 20 min, grelos 8 min). Escurrir.\n2. Hacer la pechuga a la plancha con sal.\n3. Saltear los grelos con el ajo laminado y la mitad del aceite.\n4. Servir con la patata aliñada con el resto del aceite."],["Cocido gallego ligero",["Comida"],[["Garbanzos cocidos",150,"1 vaso"],["Berza",150,"1 plato"],["Patata",100,"1 unidad pequeña"],["Lacón magro cocido",50,"2 lonchas y media"],["Zanahoria",40,"1/2 unidad"],["Aceite de oliva",3,"1 cucharada de café"]],"1. Cocer la berza, la patata y la zanahoria en trozos en agua con sal unos 25 minutos.\n2. Calentar los garbanzos escurridos y el lacón en rodajas junto a la verdura los últimos 5 minutos.\n3. Escurrir y servir con un hilo de aceite."],["Pasta integral con berberechos y ajo",["Comida"],[["Pasta integral",80,"1 plato pequeño"],["Berberechos",150,"1 ración"],["Ajo",5,"1 diente"],["Perejil",3,"1 ramillete"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Cocer la pasta en agua con sal según el fabricante.\n2. Dorar el ajo laminado en el aceite, añadir los berberechos ya abiertos al vapor y un poco de su agua.\n3. Mezclar con la pasta escurrida y el perejil picado."],["Vieiras a la plancha con puré de calabaza",["Cena"],[["Vieira",150,"4 unidades"],["Calabaza",200,"1 plato grande"],["Cebolla",30,"1/4 de cebolla"],["Aceite de oliva",6,"1 cucharada de postre"]],"1. Cocer la calabaza con la cebolla hasta que esté tierna, escurrir y triturar con sal.\n2. Secar las vieiras y marcarlas en la plancha 1-2 minutos por lado con unas gotas de aceite.\n3. Servir sobre el puré con un hilo de aceite."],["Navajas a la plancha con ensalada de tomate",["Cena"],[["Navajas",150,"6 unidades"],["Lechuga",80,"1 plato"],["Tomate crudo",100,"1 unidad pequeña"],["Aceite de oliva",8,"1 cucharada sopera rasa"],["Limón",15,"1 rodaja"]],"1. Lavar las navajas y ponerlas en una plancha caliente con la parte abierta hacia abajo hasta que se abran.\n2. Preparar la ensalada con la lechuga y el tomate.\n3. Aliñar las navajas con unas gotas de limón y el aceite, y servir con la ensalada."],["Ensalada de pulpo con patata y pimiento",["Cena"],[["Pulpo cocido",120,"1 ración pequeña"],["Patata",100,"1 unidad pequeña"],["Pimiento verde",40,"1/2 unidad pequeña"],["Cebolla",30,"1/4 de cebolla"],["Aceite de oliva",8,"1 cucharada sopera rasa"],["Vinagre",8,"1 cucharada de postre"]],"1. Cocer la patata, dejar enfriar y cortar en dados.\n2. Mezclar con el pimiento y la cebolla picados y el pulpo troceado.\n3. Aliñar con el aceite, el vinagre y sal."],["Ensalada de centollo con aguacate",["Cena"],[["Carne de centollo",100,"1 ración"],["Aguacate",50,"1/4 pieza"],["Lechuga",60,"1 plato pequeño"],["Tomate crudo",80,"1/2 unidad"],["Aceite de oliva",5,"1 cucharada de postre"],["Limón",15,"1 rodaja"]],"1. Preparar la base de lechuga y tomate en un plato.\n2. Añadir el aguacate en láminas y la carne de centollo desmenuzada.\n3. Aliñar con el aceite, limón y sal."],["Tortilla francesa con grelos y queso tetilla",["Cena"],[["Huevo de gallina",120,"2 unidades talla M"],["Grelos",100,"1 puñado grande"],["Queso tetilla",30,"1 cuña"],["Aceite de oliva",5,"1 cucharada de postre"]],"1. Cocer los grelos 8 minutos, escurrir bien y picar.\n2. Saltearlos con unas gotas de aceite.\n3. Batir los huevos con sal, cuajar la tortilla en la sartén y rellenar con los grelos y el queso en láminas.\n4. Doblar y servir."],["Revuelto de berberechos y espinacas",["Cena"],[["Huevo de gallina",120,"2 unidades talla M"],["Berberechos",80,"1 lata pequeña"],["Espinaca",100,"1 plato pequeño"],["Aceite de oliva",5,"1 cucharada de postre"]],"1. Saltear las espinacas en el aceite hasta que reduzcan.\n2. Añadir los berberechos escurridos.\n3. Verter los huevos batidos y remover hasta que cuajen."],["Salmón a la plancha con repollo salteado y patata",["Cena"],[["Salmón",140,"1 lomo"],["Berza",150,"1 plato"],["Patata",100,"1 unidad pequeña"],["Ajo",3,"1/2 diente"],["Aceite de oliva",6,"1 cucharada de postre"]],"1. Cocer la patata y la berza troceada en agua con sal. Escurrir.\n2. Saltear la berza con el ajo y la mitad del aceite.\n3. Hacer el salmón a la plancha 3-4 minutos por lado y servir con la patata."],["Sardinas asadas con ensalada de tomate y pimiento",["Cena"],[["Sardina",150,"4 sardinas medianas"],["Tomate crudo",120,"1 unidad mediana"],["Pimiento verde",60,"1/2 unidad"],["Cebolla",30,"1/4 de cebolla"],["Aceite de oliva",6,"1 cucharada de postre"]],"1. Asar las sardinas en plancha o parrilla con sal gruesa, 3 minutos por lado.\n2. Preparar la ensalada con el tomate, el pimiento y la cebolla en trozos.\n3. Aliñar con el aceite y servir con las sardinas."],["Merluza al horno con verduras",["Cena"],[["Merluza",200,"1 rodaja gruesa"],["Calabacín",100,"1/2 unidad mediana"],["Pimiento rojo",60,"1/2 unidad"],["Cebolla",50,"1/3 de cebolla"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Precalentar el horno a 200 °C.\n2. Colocar las verduras en láminas en una bandeja con sal y la mitad del aceite y hornear 15 minutos.\n3. Poner la merluza encima, salar y rociar con el resto del aceite.\n4. Hornear 12 minutos más."],["Sopa de pescado con merluza y gambas",["Cena"],[["Caldo de pescado",300,"1 taza grande"],["Merluza",120,"1 rodaja"],["Gamba o camarón",60,"4 gambas"],["Fideos",30,"1 puñado"],["Zanahoria",40,"1/2 unidad"],["Tomate triturado",30,"2 cucharadas soperas"],["Aceite de oliva",5,"1 cucharada de postre"]],"1. Calentar el caldo con la zanahoria en dados y el tomate.\n2. Añadir los fideos y cocer 5 minutos.\n3. Incorporar la merluza troceada y las gambas y cocer 4 minutos más.\n4. Terminar con el aceite en crudo."],["Crema de calabaza con huevo duro",["Cena"],[["Calabaza",250,"1 plato grande"],["Patata",60,"1/2 unidad pequeña"],["Cebolla",40,"1/4 de cebolla"],["Huevo de gallina",120,"2 unidades talla M"],["Aceite de oliva",5,"1 cucharada de postre"]],"1. Cocer la calabaza, la patata y la cebolla en agua con sal 20 minutos.\n2. Triturar con parte del caldo hasta lograr la textura deseada.\n3. Cocer los huevos 10 minutos, pelar y trocear por encima. Añadir el aceite."],["Mejillones al vapor con limón y pan",["Cena"],[["Mejillones",250,"1 ración grande"],["Limón",30,"1/4 de limón"],["Perejil",3,"1 ramillete"],["Pan integral",40,"1 rebanada grande"]],"1. Lavar y desbarbar los mejillones.\n2. Cocerlos al vapor con unas rodajas de limón hasta que se abran, unos 5 minutos.\n3. Servir con el perejil picado, zumo de limón y el pan."],["Ensalada templada de bacalao con pimiento asado",["Cena"],[["Bacalao desalado",140,"1 lomo pequeño"],["Pimiento rojo",80,"1 unidad pequeña"],["Lechuga",60,"1 plato pequeño"],["Cebolla",30,"1/4 de cebolla"],["Aceituna negra",10,"5 unidades"],["Aceite de oliva",8,"1 cucharada sopera rasa"]],"1. Asar el pimiento en el horno 30 minutos, pelar y cortar en tiras.\n2. Hacer el bacalao a la plancha y desmigarlo.\n3. Montar la ensalada con la lechuga, la cebolla y las aceitunas y aliñar con el aceite."],["Tostada de pan de centeno con queso tetilla y membrillo",["Desayuno","Merienda"],[["Pan de centeno",60,"2 rebanadas"],["Queso tetilla",30,"1 cuña"],["Dulce de membrillo",15,"1 cucharada de postre"]],"1. Tostar el pan.\n2. Poner el queso en láminas y el membrillo por encima."],["Yogur natural con castañas asadas y miel",["Merienda","Desayuno"],[["Yogur natural",125,"1 unidad"],["Castañas asadas",40,"3 unidades"],["Miel",5,"1 cucharadita de café"]],"1. Trocear las castañas asadas y pelarlas.\n2. Mezclar con el yogur y añadir la miel."],["Filloas de avena con yogur proteico y arándanos",["Desayuno"],[["Harina de avena",40,"3 cucharadas soperas"],["Huevo de gallina",60,"1 unidad talla M"],["Leche semidesnatada",80,"1/3 de vaso"],["Yogur proteico",120,"1 unidad"],["Arándanos",50,"20 unidades"],["Aceite de oliva",3,"1 cucharada de café"]],"1. Batir la harina de avena con el huevo y la leche hasta obtener una masa líquida.\n2. Hacer las filloas muy finas en una sartén antiadherente con unas gotas de aceite.\n3. Servir con el yogur proteico y los arándanos."],["Tostada de pan integral con salmón ahumado y queso batido",["Desayuno"],[["Pan integral",60,"2 rebanadas"],["Salmón ahumado",40,"2 lonchas finas"],["Queso fresco batido desnatado",60,"1/2 tarrina"],["Pepino",30,"4 rodajas"]],"1. Tostar el pan.\n2. Untar el queso batido y añadir el salmón y el pepino en rodajas."]];
+/* ---------- entrenamientos ---------- */
+var TR_NOTAS=['Los descansos entre series y ejercicios serán de 1 minuto a 1 minuto y medio.','Realizar estiramientos de los grupos musculares trabajados al finalizar.','Hacer calentamiento específico de los grupos musculares a entrenar ese día.','Hacer 30-35 minutos de cardio al finalizar la musculación.'];
+var TR_EX_RAW={
+'Pecho':'Press inclinado 45º mancuernas|Press inclinado Hammer/máquina|Press inclinado multipower a 60º|Press plano Multipower|Press vertical hammer|Aperturas sentado en máquina|Aperturas tumbado en máquina|Aperturas inclinadas a 30º mancuernas|Aperturas banco plano en poleas|Cruces desde poleas altas manos al ombligo|Cruces en poleas altas hacia adelante (tipo aperturas)|Cruces en máquina|Fondos abiertos en máquina (pecho)|Contractor',
+'Espalda':'Dominadas|Dominadas asistidas|Dominadas con agarre neutro|Jalones al pecho en polea agarre abierto|Jalones al pecho polea agarre cerrado|Jalones tras nuca en polea|Jalón desde polea alta a 1 brazo (una rodilla hincada en el suelo)|Remo bajo sentado en polea agarre cerrado|Remo con barra libre|Remo con barra corta de pie desde polea baja|Remo con barra en máquina guiada|Remo con mancuerna|Remo en punta guiado|Remo en punta agarre abierto|Remo sentado máquina discos|Remo sentado en máquina agarre estrecho (pecho apoyado)|Remo hammer/máquina agarre cerrado|Pullover en polea alta con cuerda|Hiperextensiones',
+'Hombro':'Press sentado máquina hombros|Press sentado mancuernas hombros|Press sentado hammer|Press militar hammer|Press “Arnold” mancuernas|Elevaciones laterales en máquina|Elevaciones laterales con mancuernas sentado|Elevaciones laterales en polea a 1 brazo|Laterales en polea por detrás|Lateral con 1 mancuerna recostado de lado en banco a 70º|Elevaciones frontales en polea con cuerda|Elevaciones frontales desde polea baja con barra|Posterior en máquina|Posterior desde polea baja a 1 brazo|Pájaros mancuernas',
+'Bíceps':'Curl alterno mancuernas|Curl martillo alterno mancuernas|Curl mancuernas sentado reclinado 70º simultáneo|Curl barra “EZ”|Curl barra romana de pie|Curl con barra desde polea baja|Curl con barra corta desde polea alta a la frente|Curl cuerda polea|Curl banco Scott máquina a 1 brazo|Curl Scott máquina agarre estrecho|Curl sentado en máquina simultáneo|Curl de concentración sentado mancuerna a 1 brazo|Curl en polea baja a un brazo',
+'Tríceps':'Extensiones de tríceps en polea barra recta|Extensiones de tríceps en polea barra “V”|Extensiones polea cuerda|Extensión con cuerda desde polea alta por detrás de la cabeza|Extensión en polea alta a 1 brazo agarre inverso|Extensión sentado con 1 mancuerna a 2 brazos por detrás de la cabeza|Extensión sentado con 1 mancuerna a 1 brazo por detrás de la cabeza|Extensión sentado en máquina por detrás de la cabeza|Press francés tumbado con barra “EZ”|Press cerrado en multipower (tríceps)|Fondos entre bancos|Fondos en paralelas (agarre estrecho)|Patadas con mancuernas a la vez|Patadas desde polea alta a un brazo',
+'Cuádriceps':'Extensiones de cuádriceps|Sentadilla “Sumo” con 1 mancuerna entre las manos|Sentadilla hack|Sentadilla pendular|Sentadillas máquina|Prensa 45º|Prensa horizontal a una pierna|Zancadas con mancuernas estáticas|Zancadas con mancuernas andando|Zancada búlgara mancuernas',
+'Femoral y glúteo':'Femoral tumbado|Femoral sentado|Femoral a 1 pierna con rodilla hincada máquina específica|Peso muerto con barra corta de frente a la polea (glúteo)|Patadas de glúteo en máquina|Patada glúteo en polea|Step up mancuerna subiendo a banco|Abductores en máquina|Adductores en máquina',
+'Gemelo':'Gemelo de pie|Gemelo sentado|Gemelo en prensa|Gemelo de pie a 1 pierna con tu propio peso',
+'Abdominales':'Crunch abdominal en banco|Crunch abdominal en máquina|Contracciones abdominales en banco plano/suelo|Elevaciones de piernas alternas en banco plano|Elevaciones de piernas y cadera en banco plano|Elevaciones de piernas colgado|Elevaciones de piernas en silla romana|Elevaciones de rodillas en silla romana|Patadas de rana|Giros de cintura sentado con barra metálica|“La cucaracha”'
+};
+function trList(){if(!S.trains)S.trains=[];return S.trains}
+function trLib(){if(!S.exos){S.exos=[];Object.keys(TR_EX_RAW).forEach(function(g){TR_EX_RAW[g].split('|').forEach(function(n){S.exos.push({n:n,g:g})})})}return S.exos}
+function trOf(pid){return trList().filter(function(t){return t.pid===pid}).sort(function(a,b){return String(b.date).localeCompare(String(a.date))})}
+function trCur(){var l=trOf(S.ui.pid);for(var i=0;i<l.length;i++)if(l[i].id===S.ui.trId)return l[i];return l[0]||null}
+function trItem(n,s){return {id:'i_'+uid(),n:n||'',s:s||'',ss:false}}
+function trNew(pid){return {id:'tr_'+uid(),pid:pid,date:todayISO(),weeks:5,notes:TR_NOTAS.slice(0,2).join('\n'),days:[{name:'Día 1',items:[trItem()]}],log:{}}}
+function trEnd(t){var d=new Date(t.date+'T12:00:00');d.setDate(d.getDate()+7*t.weeks-1);return d}
+function trWeek(t){var d=Math.round((new Date(todayISO()+'T12:00:00')-new Date(t.date+'T12:00:00'))/86400000);return d>=0?Math.floor(d/7)+1:0}
+function trCopy(t,pid){var c=JSON.parse(JSON.stringify(t));c.id='tr_'+uid();c.pid=pid;c.date=todayISO();c.log={};c.days.forEach(function(d){d.items.forEach(function(i){i.id='i_'+uid()})});return c}
+/* avisa solo por la tabla más reciente de cada paciente */
+function trDue(){return S.patients.map(function(p){var t=trOf(p.id)[0];if(!t)return null;var left=Math.ceil((trEnd(t)-Date.now())/86400000);return left<=7?{p:p,left:left}:null}).filter(Boolean).sort(function(a,b){return a.left-b.left})}
+function trLearn(n){var k=normN(n);if(!k)return;if(!trLib().some(function(x){return normN(x.n)===k}))S.exos.push({n:n.trim(),g:'Otros'})}
+
+/* Lee el texto copiado de un Word: títulos de día, «ejercicio: series», superseries y NOTAS */
+function trParse(text){
+  var raw=String(text||'').replace(/\r/g,'').split('\n').map(function(l){return l.replace(/^[\s•\-–*]+/,'').replace(/\s+/g,' ').trim()}).filter(Boolean),lines=[];
+  raw.forEach(function(l){if(lines.length&&/^(superserie|[a-záéíóúñ])/.test(l))lines[lines.length-1]+=' '+l;else lines.push(l)});
+  var days=[],notes=[],inNotes=false,day=null,tag='';
+  var SETS=/:\s*(?=\d|m[áa]x|\(?\d)/i;
+  lines.forEach(function(l){
+    if(/^Entrenamiento\s+\d+(\s*-\s*[A-Z])?\.\s.*(\d{1,2}-[A-Za-z]+-\d{2}|semanas)\.?$/.test(l)){inNotes=false;day=null;var q=l.match(/^Entrenamiento\s+(\d+\s*-\s*[A-Z])/);if(q&&days.length)tag=q[1]+' · ';return}
+    if(/^(C\/|www\.|Body Sport|\S+@\S+$)/i.test(l))return;
+    if(/^NOTAS/i.test(l)){inNotes=true;var r=l.replace(/^NOTAS\s*:?\s*/i,'');if(r)notes.push(r);return}
+    if(inNotes){notes.push(l);return}
+    var head=/^(d[íi]a|entrenamiento)\s*\d/i.test(l)||/:$/.test(l)||/^abdominales\s*:/i.test(l)||/^entrenamiento rotativo/i.test(l);
+    if(/^(entrenamiento rotativo|rutina de)/i.test(l)){notes.push(l);return}
+    if(head){day={name:tag+l.replace(/:\s*$/,''),items:[]};days.push(day);return}
+    if(!SETS.test(l)){notes.push(l);return}
+    if(!day){day={name:'Día 1',items:[]};days.push(day)}
+    var parts=l.split(/\s+(?:en\s+)?superserie con\s+/i),out=[];
+    parts.forEach(function(p){p.split(/(\d|m[áa]x\.?|m[áa]ximo)\s+con\s+(?=[^:]{4,}:\s*\d)/i).reduce(function(acc,x,i){if(i%2)acc[acc.length-1]+=x;else if(i===0)acc.push(x);else if(/^(\d|m[áa]x)/i.test(x))acc[acc.length-1]+=x;else acc.push(x);return acc},[]).forEach(function(x){out.push(x)})});
+    out.forEach(function(p,i){var m=p.match(SETS)||p.match(/\s(?=\d+\s*x\s*\d)/),n=m?p.slice(0,m.index):p,s=m?p.slice(m.index+m[0].length):'';var it=trItem(n.trim().replace(/^./,function(c){return c.toUpperCase()}),s.trim());it.ss=i>0;day.items.push(it)});
+  });
+  return {days:days.filter(function(d){return d.items.length}),notes:notes.join('\n')};
+}
+
+function viewTrain(){
+  trLib();
+  if(!S.patients.length){$('view').innerHTML='<div class="empty">Crea un paciente para preparar su entrenamiento.<br><br><button class="btn primary" data-act="tab" data-tab="patients">Ir a Pacientes</button></div>';return}
+  if(!pat(S.ui.pid))S.ui.pid=S.patients[0].id;
+  var t=trCur(),h='<div class="bar"><h2>Entrenamientos</h2><label>Paciente<select data-tr="pid">'+S.patients.map(function(p){return '<option value="'+p.id+'"'+(p.id===S.ui.pid?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select></label>';
+  if(t)h+='<label>Tabla<select data-tr="trid">'+trOf(S.ui.pid).map(function(x){return '<option value="'+x.id+'"'+(x.id===t.id?' selected':'')+'>'+fmtDate(x.date)+' · '+x.weeks+' semanas</option>'}).join('')+'</select></label>';
+  h+='<span class="grow"></span><button class="btn" data-act="tr-paste">Pegar desde Word</button><button class="btn primary" data-act="tr-new">Nueva tabla</button></div>';
+  var due=trDue();
+  if(due.length)h+='<div class="banner">Tablas que toca renovar: '+due.map(function(x){return '<button class="btn sm" data-act="tr-go" data-pid="'+x.p.id+'">'+esc(x.p.name)+' ('+(x.left<0?'terminó':x.left===0?'termina hoy':'quedan '+x.left+' días')+')</button>'}).join(' ')+'</div>';
+  if(T.trPaste)h+='<div class="card"><h3>Pegar un entrenamiento de Word</h3><p class="muted small">Abre el Word, selecciona todo, copia y pega aquí. Se crea una tabla nueva para el paciente elegido y los ejercicios nuevos se guardan en la biblioteca.</p><textarea id="tr-txt" style="min-height:220px"></textarea><div class="bar" style="margin-top:8px"><button class="btn primary" data-act="tr-import">Crear tabla</button><button class="btn" data-act="tr-paste">Cancelar</button></div></div>';
+  if(!t){$('view').innerHTML=h+'<div class="empty">Este paciente todavía no tiene ninguna tabla. Créala desde cero o pega una de Word.</div>';return}
+  var w=trWeek(t),ctrl=T.trView==='c',end=trEnd(t);
+  h+='<div class="card"><div class="bar"><label>Inicio<input type="date" data-tr="date" value="'+esc(t.date)+'"></label><label>Duración<select data-tr="weeks">'+[3,4,5,6].map(function(n){return '<option value="'+n+'"'+(n===t.weeks?' selected':'')+'>'+n+' semanas</option>'}).join('')+'</select></label>'+
+    '<span class="pill '+(w>t.weeks?'bad':w===t.weeks?'warn':'ok')+'">'+(w===0?'Aún no ha empezado':w>t.weeks?'Terminada':'Semana '+w+' de '+t.weeks)+'</span><span class="muted small">Hasta el '+end.toLocaleDateString('es-ES')+'</span><span class="grow"></span>'+
+    '<div class="seg"><button data-act="tr-view" data-v="t" aria-pressed="'+!ctrl+'">Tabla</button><button data-act="tr-view" data-v="c" aria-pressed="'+ctrl+'">Control semanal</button></div></div>'+
+    '<div class="bar" style="margin-top:12px"><button class="btn primary" data-act="tr-pdf">PDF para el cliente</button><button class="btn" data-act="tr-dup">Duplicar</button><label class="inline">Copiar a<select data-tr="copyto"><option value="">elige paciente…</option>'+S.patients.filter(function(p){return p.id!==S.ui.pid}).map(function(p){return '<option value="'+p.id+'">'+esc(p.name)+'</option>'}).join('')+'</select></label><span class="grow"></span><button class="btn danger" data-act="tr-del">'+(T.confirm==='tr'?'Pulsa otra vez para borrar':'Borrar tabla')+'</button></div></div>';
+  h+=t.days.map(function(d,di){
+    var c='<div class="card">';
+    if(ctrl){
+      c+='<h3>'+esc(d.name)+'</h3><div class="tablewrap"><table class="mini"><tr><th>Ejercicio</th><th>Series</th>';
+      for(var k=1;k<=t.weeks;k++)c+='<th>Sem. '+k+(k===w?' ●':'')+'</th>';
+      c+='</tr>'+d.items.map(function(it){var r='<tr><td style="white-space:normal;min-width:180px">'+(it.ss?'+ ':'')+esc(it.n)+'</td><td style="white-space:normal">'+esc(it.s)+'</td>';for(var k=1;k<=t.weeks;k++)r+='<td><input style="width:84px" aria-label="'+esc(it.n)+', semana '+k+'" data-tr="log" data-i="'+it.id+'" data-w="'+k+'" value="'+esc((t.log[it.id]||{})[k]||'')+'" placeholder="kg x reps"></td>';return r+'</tr>'}).join('')+'</table></div>';
+    }else{
+      c+='<div class="bar"><input class="grow" aria-label="Nombre del día" placeholder="Ej.: Día 1. Pecho – hombro – tríceps" data-tr="dname" data-d="'+di+'" value="'+esc(d.name)+'"><button class="btn sm danger" data-act="tr-dayx" data-d="'+di+'">Quitar día</button></div>';
+      c+=d.items.map(function(it,ii){var a=' data-d="'+di+'" data-x="'+ii+'"';return '<div class="trrow'+(it.ss?' ss':'')+'"><input class="trn" list="trlist" aria-label="Ejercicio" placeholder="Ejercicio" data-tr="n"'+a+' value="'+esc(it.n)+'"><input class="trs" aria-label="Series y repeticiones" placeholder="4x10" data-tr="s"'+a+' value="'+esc(it.s)+'"><label class="inline small"><input type="checkbox" data-tr="ss"'+a+(it.ss?' checked':'')+(ii?'':' disabled')+'>Superserie</label><button class="btn sm" data-act="tr-up"'+a+' aria-label="Subir">↑</button><button class="btn sm danger" data-act="tr-x"'+a+' aria-label="Quitar">✕</button></div>'}).join('');
+      c+='<button class="btn sm" style="margin-top:8px" data-act="tr-add" data-d="'+di+'">+ Ejercicio</button>';
+    }
+    return c+'</div>';
+  }).join('');
+  if(!ctrl)h+='<button class="btn" data-act="tr-day">+ Añadir día</button><div class="card"><h3>Notas para el cliente</h3><textarea data-tr="notes">'+esc(t.notes)+'</textarea><div class="bar" style="margin-top:6px">'+TR_NOTAS.map(function(n,i){return '<button class="btn sm" data-act="tr-note" data-i="'+i+'">+ '+esc(['Descansos','Estiramientos','Calentamiento','Cardio'][i])+'</button>'}).join('')+'</div></div>';
+  h+='<datalist id="trlist">'+trLib().map(function(x){return '<option value="'+esc(x.n)+'">'+esc(x.g)+'</option>'}).join('')+'</datalist>';
+  $('view').innerHTML=h;
+}
+function trClick(a,el){
+  if(a.indexOf('tr-')!==0)return false;
+  var t=trCur(),d=+el.getAttribute('data-d'),x=+el.getAttribute('data-x');
+  if(a==='tr-new'){var n=trNew(S.ui.pid);trList().push(n);S.ui.trId=n.id;T.trView='t'}
+  else if(a==='tr-paste')T.trPaste=!T.trPaste;
+  else if(a==='tr-import'){var r=trParse($('tr-txt').value);if(!r.days.length){toast('No he encontrado ejercicios con el formato «nombre: series»');return true}var m=trNew(S.ui.pid);m.days=r.days;m.notes=r.notes;r.days.forEach(function(q){q.items.forEach(function(i){trLearn(i.n)})});trList().push(m);S.ui.trId=m.id;T.trPaste=false;T.trView='t';toast('Tabla creada: revísala antes de entregarla')}
+  else if(a==='tr-go'){S.ui.pid=el.getAttribute('data-pid');S.ui.trId=null}
+  else if(a==='tr-view')T.trView=el.getAttribute('data-v');
+  else if(a==='tr-pdf'){trPdf(t,pat(t.pid));return true}
+  else if(a==='tr-dup'){var c=trCopy(t,t.pid);trList().push(c);S.ui.trId=c.id;toast('Tabla duplicada con la fecha de hoy')}
+  else if(a==='tr-del'){if(T.confirm==='tr'){S.trains=S.trains.filter(function(y){return y.id!==t.id});T.confirm=null;S.ui.trId=null}else setConfirm('tr')}
+  else if(a==='tr-day')t.days.push({name:'Día '+(t.days.length+1),items:[trItem()]});
+  else if(a==='tr-dayx'){if(T.confirm==='trd'+d){t.days.splice(d,1);T.confirm=null}else{setConfirm('trd'+d);toast('Pulsa otra vez «Quitar día» para confirmar');return true}}
+  else if(a==='tr-add')t.days[d].items.push(trItem());
+  else if(a==='tr-x')t.days[d].items.splice(x,1);
+  else if(a==='tr-up'){if(x>0){var l=t.days[d].items;l.splice(x-1,0,l.splice(x,1)[0]);l[0].ss=false}}
+  else if(a==='tr-note'){var nt=TR_NOTAS[+el.getAttribute('data-i')];if(t.notes.indexOf(nt)<0)t.notes=(t.notes?t.notes+'\n':'')+nt}
+  save();render();return true;
+}
+document.addEventListener('input',function(e){
+  var el=e.target,k=el.getAttribute&&el.getAttribute('data-tr');if(!k)return;
+  var t=trCur(),d=+el.getAttribute('data-d'),x=+el.getAttribute('data-x');
+  if(k==='log'){var i=el.getAttribute('data-i');(t.log[i]=t.log[i]||{})[el.getAttribute('data-w')]=el.value}
+  else if(k==='dname')t.days[d].name=el.value;
+  else if(k==='n'||k==='s')t.days[d].items[x][k]=el.value;
+  else if(k==='notes')t.notes=el.value;
+  else return;
+  clearTimeout(window.__trT);window.__trT=setTimeout(save,400);
+});
+document.addEventListener('change',function(e){
+  var el=e.target,k=el.getAttribute&&el.getAttribute('data-tr');if(!k)return;
+  var t=trCur();
+  if(k==='pid'){S.ui.pid=el.value;S.ui.trId=null;S.ui.planId=null}
+  else if(k==='trid')S.ui.trId=el.value;
+  else if(k==='date'){if(!el.value)return;t.date=el.value}
+  else if(k==='weeks')t.weeks=+el.value;
+  else if(k==='ss')t.days[+el.getAttribute('data-d')].items[+el.getAttribute('data-x')].ss=el.checked;
+  else if(k==='copyto'){if(!el.value)return;var c=trCopy(t,el.value);trList().push(c);S.ui.pid=el.value;S.ui.trId=c.id;toast('Tabla copiada')}
+  else if(k==='n'){trLearn(el.value);save();return}
+  else return;
+  save();render();
+});
+
+function trTxt(s){return String(s==null?'':s).replace(/[“”]/g,'"').replace(/[‘’]/g,"'").replace(/[–—]/g,'-').replace(/…/g,'...').replace(/[^\x20-\xFF\n]/g,'')}
+function trBuildPdf(t,p){
+  var doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),W=210,H=297,M=12,y,N=t.weeks,wName=72,wSets=36,wW=(W-2*M-wName-wSets)/N;
+  var deep=C.deep,ink=C.ink;
+  function font(st,sz,col){doc.setFont('helvetica',st);doc.setFontSize(sz);doc.setTextColor.apply(doc,col||ink)}
+  function header(){
+    try{if(typeof BRAND_LOGO!=='undefined'&&BRAND_LOGO.d){var pr=doc.getImageProperties(BRAND_LOGO.d),h=15,w=h*pr.width/pr.height;if(w>62){w=62;h=w*pr.height/pr.width}doc.addImage(BRAND_LOGO.d,'PNG',M,9,w,h)}}catch(e){font('bold',16,deep);doc.text('Body Sport',M,18)}
+    font('normal',8.5);['C/Padre Gaite 1, bajo (36002 PONTEVEDRA) · Tlfno: 886 21 22 72','www.bodynutricion.es','bodysportnutricion@gmail.com'].forEach(function(l,i){doc.text(l,W-M,13+i*4.2,{align:'right'})});
+    doc.setDrawColor.apply(doc,deep);doc.setLineWidth(.8);doc.line(M,27,W-M,27);y=35;
+  }
+  function room(h){if(y+h>H-12){doc.addPage();header();return true}return false}
+  header();
+  font('bold',15);doc.text(trTxt('Entrenamiento de '+(p?p.name:'')),M,y);y+=6;
+  font('normal',10);doc.text('Del '+new Date(t.date+'T12:00:00').toLocaleDateString('es-ES')+' al '+trEnd(t).toLocaleDateString('es-ES')+'  ·  '+N+' semanas',M,y);y+=4.5;
+  font('normal',8.5,[90,100,105]);doc.text('Apunta en cada casilla el peso y las repeticiones que has hecho esa semana.',M,y);y+=6;
+  function dayHead(d,cont){
+    font('bold',11,[255,255,255]);var tl=doc.splitTextToSize(trTxt(d.name)+(cont?' (sigue)':''),W-2*M-6),hh=3+tl.length*4.8;
+    doc.setFillColor.apply(doc,deep);doc.rect(M,y,W-2*M,hh,'F');doc.text(tl,M+3,y+5.2);y+=hh;
+    doc.setFillColor.apply(doc,C.beige);doc.rect(M,y,W-2*M,6,'F');font('bold',8);doc.text('Ejercicio',M+2,y+4.1);doc.text('Series x reps',M+wName+2,y+4.1);
+    for(var k=0;k<N;k++)doc.text('Sem. '+(k+1),M+wName+wSets+wW*k+wW/2,y+4.1,{align:'center'});y+=6;
+  }
+  t.days.forEach(function(d){
+    var items=d.items.filter(function(i){return i.n.trim()});if(!items.length)return;
+    room(34);dayHead(d,false);
+    items.forEach(function(it){
+      font('normal',9.5);var a=doc.splitTextToSize(trTxt((it.ss?'+ ':'')+it.n),wName-(it.ss?7:4)),b=doc.splitTextToSize(trTxt(it.s),wSets-4),lg=t.log[it.id]||{};
+      var h=Math.max(10,3+Math.max(a.length+(it.ss?1:0),b.length)*4.2);
+      if(room(h))dayHead(d,true);
+      var tx=M+2;if(it.ss){font('italic',7.5,deep);doc.text('en superserie con el anterior',M+5,y+3.6);tx=M+5}
+      font('normal',9.5);doc.text(a,tx,y+(it.ss?7.6:4.8));font('bold',9.5);doc.text(b,M+wName+2,y+4.8);
+      for(var k=0;k<N;k++)if(lg[k+1]){font('normal',7.5);doc.text(doc.splitTextToSize(trTxt(lg[k+1]),wW-2),M+wName+wSets+wW*k+1,y+4)}
+      doc.setDrawColor.apply(doc,C.mid);doc.setLineWidth(.2);doc.rect(M,y,W-2*M,h);doc.line(M+wName,y,M+wName,y+h);
+      for(k=0;k<N;k++)doc.line(M+wName+wSets+wW*k,y,M+wName+wSets+wW*k,y+h);y+=h;
+    });
+    y+=6;
+  });
+  if(t.notes.trim()){
+    var lines=[];t.notes.split('\n').filter(Boolean).forEach(function(n){font('normal',9.5);doc.splitTextToSize('• '+trTxt(n),W-2*M).forEach(function(l){lines.push(l)})});
+    room(10+Math.min(lines.length,6)*4.6);font('bold',11,deep);doc.text('NOTAS',M,y+3);y+=9;
+    lines.forEach(function(l){room(5);font('normal',9.5);doc.text(l,M,y);y+=4.6});
+  }
+  return doc;
+}
+function trPdf(t,p){
+  if(!window.jspdf){toast('No se pudo cargar el generador de PDF. Revisa la conexión.');return}
+  var nm=normN(p?p.name:'cliente').replace(/[^a-z0-9]+/g,'-');
+  saveFile('entrenamiento-'+nm+'-'+t.date+'.pdf',trBuildPdf(t,p).output('blob'));
+}
+
 function normN(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim()}
 function applyPacks(){
   S.cfg.packs=S.cfg.packs||[];
