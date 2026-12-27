@@ -2424,7 +2424,13 @@ var TR_EX_RAW={
 'Abdominales':'Crunch abdominal en banco|Crunch abdominal en máquina|Contracciones abdominales en banco plano/suelo|Elevaciones de piernas alternas en banco plano|Elevaciones de piernas y cadera en banco plano|Elevaciones de piernas colgado|Elevaciones de piernas en silla romana|Elevaciones de rodillas en silla romana|Patadas de rana|Giros de cintura sentado con barra metálica|“La cucaracha”'
 };
 function trList(){if(!S.trains)S.trains=[];return S.trains}
-function trLib(){if(!S.exos){S.exos=[];Object.keys(TR_EX_RAW).forEach(function(g){TR_EX_RAW[g].split('|').forEach(function(n){S.exos.push({n:n,g:g})})})}return S.exos}
+var TR_GR=Object.keys(TR_EX_RAW).concat(['Otros']),trSynced=null;
+function trLib(){if(trSynced===S&&S.exos)return S.exos;S.exos=S.exos||[];S.exDel=S.exDel||[];var has={};S.exos.forEach(function(x){has[normN(x.n)]=1});S.exDel.forEach(function(k){has[k]=1});Object.keys(TR_EX_RAW).forEach(function(g){TR_EX_RAW[g].split('|').forEach(function(n){if(!has[normN(n)])S.exos.push({n:n,g:g})})});trSynced=S;return S.exos}
+function trSorted(g){return trLib().filter(function(x){return x.g===g}).sort(function(a,b){return a.n.localeCompare(b.n,'es')})}
+function trOpts(list,sel){return list.map(function(v){return '<option'+(v===sel?' selected':'')+'>'+esc(v)+'</option>'}).join('')}
+function trPicker(di){var g=(T.trG&&T.trG[di])||'';return '<div class="bar" style="margin-top:10px"><label>Grupo muscular<select data-tr="grp" data-d="'+di+'"><option value="">elige grupo…</option>'+trOpts(TR_GR,g)+'</select></label><label class="grow">Ejercicio<select data-tr="pick" data-d="'+di+'"'+(g?'':' disabled')+'><option value="">'+(g?'elige ejercicio para añadirlo…':'primero elige el grupo')+'</option>'+(g?trOpts(trSorted(g).map(function(x){return x.n})):'')+'</select></label><button class="btn sm" data-act="tr-add" data-d="'+di+'">+ Escribir uno nuevo</button></div>'}
+function trLibView(){var h='<div class="bar"><h2>Biblioteca de ejercicios</h2><span class="muted small">'+trLib().length+' ejercicios</span><span class="grow"></span><button class="btn" data-act="tr-lib">Volver a las tablas</button></div><div class="card"><div class="bar"><label class="grow">Nuevo ejercicio<input id="tr-newn"></label><label>Grupo<select id="tr-newg">'+trOpts(TR_GR)+'</select></label><button class="btn primary" data-act="tr-exadd">Añadir</button></div></div>';
+  return h+TR_GR.map(function(g){var l=trSorted(g);if(!l.length)return '';return '<details class="acc card"'+(g==='Otros'||T.trOpen===g?' open':'')+'><summary>'+esc(g)+' ('+l.length+')</summary>'+l.map(function(x){var i=S.exos.indexOf(x);return '<div class="trrow"><span class="trn">'+esc(x.n)+'</span><select data-tr="exg" data-i="'+i+'" aria-label="Grupo de '+esc(x.n)+'">'+trOpts(TR_GR,x.g)+'</select><button class="btn sm danger" data-act="tr-exx" data-i="'+i+'" aria-label="Borrar">✕</button></div>'}).join('')+'</details>'}).join('')}
 function trOf(pid){return trList().filter(function(t){return t.pid===pid}).sort(function(a,b){return String(b.date).localeCompare(String(a.date))})}
 function trCur(){var l=trOf(S.ui.pid);for(var i=0;i<l.length;i++)if(l[i].id===S.ui.trId)return l[i];return l[0]||null}
 function trItem(n,s){return {id:'i_'+uid(),n:n||'',s:s||'',ss:false}}
@@ -2461,11 +2467,12 @@ function trParse(text){
 
 function viewTrain(){
   trLib();
+  if(T.trLibOn){$('view').innerHTML=trLibView();return}
   if(!S.patients.length){$('view').innerHTML='<div class="empty">Crea un paciente para preparar su entrenamiento.<br><br><button class="btn primary" data-act="tab" data-tab="patients">Ir a Pacientes</button></div>';return}
   if(!pat(S.ui.pid))S.ui.pid=S.patients[0].id;
   var t=trCur(),h='<div class="bar"><h2>Entrenamientos</h2><label>Paciente<select data-tr="pid">'+S.patients.map(function(p){return '<option value="'+p.id+'"'+(p.id===S.ui.pid?' selected':'')+'>'+esc(p.name)+'</option>'}).join('')+'</select></label>';
   if(t)h+='<label>Tabla<select data-tr="trid">'+trOf(S.ui.pid).map(function(x){return '<option value="'+x.id+'"'+(x.id===t.id?' selected':'')+'>'+fmtDate(x.date)+' · '+x.weeks+' semanas</option>'}).join('')+'</select></label>';
-  h+='<span class="grow"></span><button class="btn" data-act="tr-paste">Pegar desde Word</button><button class="btn primary" data-act="tr-new">Nueva tabla</button></div>';
+  h+='<span class="grow"></span><button class="btn" data-act="tr-lib">Biblioteca</button><button class="btn" data-act="tr-paste">Pegar desde Word</button><button class="btn primary" data-act="tr-new">Nueva tabla</button></div>';
   var due=trDue();
   if(due.length)h+='<div class="banner">Tablas que toca renovar: '+due.map(function(x){return '<button class="btn sm" data-act="tr-go" data-pid="'+x.p.id+'">'+esc(x.p.name)+' ('+(x.left<0?'terminó':x.left===0?'termina hoy':'quedan '+x.left+' días')+')</button>'}).join(' ')+'</div>';
   if(T.trPaste)h+='<div class="card"><h3>Pegar un entrenamiento de Word</h3><p class="muted small">Abre el Word, selecciona todo, copia y pega aquí. Se crea una tabla nueva para el paciente elegido y los ejercicios nuevos se guardan en la biblioteca.</p><textarea id="tr-txt" style="min-height:220px"></textarea><div class="bar" style="margin-top:8px"><button class="btn primary" data-act="tr-import">Crear tabla</button><button class="btn" data-act="tr-paste">Cancelar</button></div></div>';
@@ -2484,7 +2491,7 @@ function viewTrain(){
     }else{
       c+='<div class="bar"><input class="grow" aria-label="Nombre del día" placeholder="Ej.: Día 1. Pecho – hombro – tríceps" data-tr="dname" data-d="'+di+'" value="'+esc(d.name)+'"><button class="btn sm danger" data-act="tr-dayx" data-d="'+di+'">Quitar día</button></div>';
       c+=d.items.map(function(it,ii){var a=' data-d="'+di+'" data-x="'+ii+'"';return '<div class="trrow'+(it.ss?' ss':'')+'"><input class="trn" list="trlist" aria-label="Ejercicio" placeholder="Ejercicio" data-tr="n"'+a+' value="'+esc(it.n)+'"><input class="trs" aria-label="Series y repeticiones" placeholder="4x10" data-tr="s"'+a+' value="'+esc(it.s)+'"><label class="inline small"><input type="checkbox" data-tr="ss"'+a+(it.ss?' checked':'')+(ii?'':' disabled')+'>Superserie</label><button class="btn sm" data-act="tr-up"'+a+' aria-label="Subir">↑</button><button class="btn sm danger" data-act="tr-x"'+a+' aria-label="Quitar">✕</button></div>'}).join('');
-      c+='<button class="btn sm" style="margin-top:8px" data-act="tr-add" data-d="'+di+'">+ Ejercicio</button>';
+      c+=trPicker(di);
     }
     return c+'</div>';
   }).join('');
@@ -2495,7 +2502,10 @@ function viewTrain(){
 function trClick(a,el){
   if(a.indexOf('tr-')!==0)return false;
   var t=trCur(),d=+el.getAttribute('data-d'),x=+el.getAttribute('data-x');
-  if(a==='tr-new'){var n=trNew(S.ui.pid);trList().push(n);S.ui.trId=n.id;T.trView='t'}
+  if(a==='tr-lib')T.trLibOn=!T.trLibOn;
+  else if(a==='tr-exadd'){var nn=$('tr-newn').value.trim(),gg=$('tr-newg').value;if(!nn)return true;if(trLib().some(function(y){return normN(y.n)===normN(nn)})){toast('Ese ejercicio ya está en la biblioteca');return true}S.exos.push({n:nn,g:gg});S.exDel=S.exDel.filter(function(k){return k!==normN(nn)});T.trOpen=gg}
+  else if(a==='tr-exx'){var ex=S.exos.splice(+el.getAttribute('data-i'),1)[0];S.exDel.push(normN(ex.n))}
+  else if(a==='tr-new'){var n=trNew(S.ui.pid);trList().push(n);S.ui.trId=n.id;T.trView='t'}
   else if(a==='tr-paste')T.trPaste=!T.trPaste;
   else if(a==='tr-import'){var r=trParse($('tr-txt').value);if(!r.days.length){toast('No he encontrado ejercicios con el formato «nombre: series»');return true}var m=trNew(S.ui.pid);m.days=r.days;m.notes=r.notes;r.days.forEach(function(q){q.items.forEach(function(i){trLearn(i.n)})});trList().push(m);S.ui.trId=m.id;T.trPaste=false;T.trView='t';toast('Tabla creada: revísala antes de entregarla')}
   else if(a==='tr-go'){S.ui.pid=el.getAttribute('data-pid');S.ui.trId=null}
@@ -2524,6 +2534,9 @@ document.addEventListener('input',function(e){
 document.addEventListener('change',function(e){
   var el=e.target,k=el.getAttribute&&el.getAttribute('data-tr');if(!k)return;
   var t=trCur();
+  if(k==='grp'){T.trG=T.trG||{};T.trG[el.getAttribute('data-d')]=el.value;render();return}
+  if(k==='exg'){var ex=S.exos[+el.getAttribute('data-i')];T.trOpen=ex.g;ex.g=el.value;save();render();return}
+  if(k==='pick'){if(!el.value)return;var l=t.days[+el.getAttribute('data-d')].items,last=l[l.length-1];if(last&&!last.n&&!last.s)last.n=el.value;else l.push(trItem(el.value));save();render();return}
   if(k==='pid'){S.ui.pid=el.value;S.ui.trId=null;S.ui.planId=null}
   else if(k==='trid')S.ui.trId=el.value;
   else if(k==='date'){if(!el.value)return;t.date=el.value}
